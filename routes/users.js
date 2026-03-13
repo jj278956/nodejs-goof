@@ -5,6 +5,36 @@ var typeorm = require("typeorm");
 var router = express.Router()
 module.exports = router
 
+class QueryBuilder {
+  constructor (table) {
+    this._table = table;
+    this._cols  = ['*'];
+    this._where = [];
+  }
+  select (cols) { this._cols = cols; return this; }
+  where (col, op, val) {
+    this._where.push(col + ' ' + op + " '" + val + "'");
+    return this;
+  }
+  toSQL () {
+    var w = this._where.length ? ' WHERE ' + this._where.join(' AND ') : '';
+    return 'SELECT ' + this._cols.join(', ') + ' FROM ' + this._table + w;
+  }
+}
+
+router.get('/query', async (req, res, next) => {
+  try {
+    const conn = typeorm.getConnection('mysql');
+    const qb = new QueryBuilder('users').select(['id', 'name', 'role']);
+    if (req.query.name) qb.where('name', '=', req.query.name);
+    if (req.query.role) qb.where('role', '=', req.query.role);
+    const results = await conn.query(qb.toSQL());
+    return res.json(results);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/', async (req, res, next) => {
 
   const mongoConnection = typeorm.getConnection('mysql')

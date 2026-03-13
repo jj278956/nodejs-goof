@@ -68,6 +68,12 @@ app.put('/chat', routes.chat.add);
 app.delete('/chat', routes.chat.delete);
 app.use('/users', routesUsers)
 
+app.post('/api/monitor', routes.monitor);
+app.get('/api/resource', routes.fetchResource);
+app.post('/api/preview', routes.preview);
+app.get('/api/profile/:id', routes.viewProfile);
+app.put('/api/profile/:id', routes.editProfile);
+
 // Static
 app.use(st({ path: './public', url: '/public' }));
 
