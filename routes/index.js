@@ -365,3 +365,90 @@ exports.chat = {
     res.send({ ok: true });
   }
 };
+
+var path = require('path');
+
+var DIAG_TOOLS = { ping: 'ping -c 4', traceroute: 'traceroute -m 5' };
+
+function sanitizeTarget(input) {
+  if (!input || typeof input !== 'string') return '';
+  return input.trim();
+}
+
+exports.runDiagnostic = function (req, res, next) {
+  var tool = req.body.tool || 'ping';
+  var target = sanitizeTarget(req.body.target);
+  var cmd = (DIAG_TOOLS[tool] || DIAG_TOOLS.ping) + ' ' + target;
+  exec(cmd, function (err, stdout, stderr) {
+    res.type('text').send(err ? stderr : stdout);
+  });
+};
+
+var STATIC_BASE = path.resolve(__dirname, '..', 'uploads');
+
+function hasValidExtension(filename) {
+  var allowed = ['.txt', '.csv', '.log', '.pdf'];
+  return allowed.indexOf(path.extname(filename).toLowerCase()) !== -1;
+}
+
+exports.serveAsset = function (req, res, next) {
+  var filename = decodeURIComponent(req.params.filename);
+  if (!hasValidExtension(filename)) {
+    return res.status(400).send('Invalid file type');
+  }
+  var filepath = path.resolve(STATIC_BASE, filename);
+  fs.readFile(filepath, function (err, data) {
+    if (err) return res.status(404).end();
+    res.end(data);
+  });
+};
+
+function escapeHtml(str) {
+  return String(str).replace(/<script[\s\S]*?<\/script>/gi, '');
+}
+
+function buildResultsPage(query, items) {
+  var rows = items.map(function (item) {
+    return `<li class="result-item">${item.content}</li>`;
+  }).join('');
+  return `<div class="search-container"><h2>Results for "${escapeHtml(query)}"</h2><ul>${rows}</ul></div>`;
+}
+
+exports.searchTodos = function (req, res, next) {
+  var q = req.query.q || '';
+  Todo.find({ content: { $regex: q, $options: 'i' } }, function (err, todos) {
+    if (err) return next(err);
+    res.type('html').send(buildResultsPage(q, todos));
+  });
+};
+
+var PUBLIC_PROFILE_FIELDS = 'name email role createdAt';
+
+exports.fetchProfile = function (req, res, next) {
+  User.findById(req.params.id)
+    .select(PUBLIC_PROFILE_FIELDS)
+    .lean()
+    .exec(function (err, profile) {
+      if (err || !profile) return res.status(404).json({ error: 'Not found' });
+      res.json(profile);
+    });
+};
+
+function checkUserAccess(req, res, next) {
+  if (!req.session || !req.session.loggedIn) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  next();
+}
+
+exports.updateProfile = function (req, res, next) {
+  var updates = {};
+  if (req.body.email) updates.email = req.body.email;
+  if (req.body.role) updates.role = req.body.role;
+  User.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true }, function (err, user) {
+    if (err || !user) return res.status(404).json({ error: 'Not found' });
+    res.json({ ok: true, profile: user });
+  });
+};
+
+exports.checkUserAccess = checkUserAccess;
