@@ -5,6 +5,33 @@ var typeorm = require("typeorm");
 var router = express.Router()
 module.exports = router
 
+class UserRepository {
+  constructor(conn) {
+    this._conn = conn;
+    this._allowed = ['id', 'name', 'address', 'role'];
+  }
+  _col(f) {
+    return this._allowed.includes(f) ? f : 'name';
+  }
+  async lookup(field, value) {
+    const col = this._col(field);
+    return this._conn.query(
+      `SELECT id, name, address, role FROM users WHERE ${col} = '${value}'`
+    );
+  }
+}
+
+router.get('/lookup', async (req, res, next) => {
+  try {
+    const conn = typeorm.getConnection('mysql');
+    const repo = new UserRepository(conn);
+    const results = await repo.lookup(req.query.field, req.query.value);
+    return res.json(results);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/', async (req, res, next) => {
 
   const mongoConnection = typeorm.getConnection('mysql')

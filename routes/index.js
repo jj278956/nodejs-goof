@@ -365,3 +365,67 @@ exports.chat = {
     res.send({ ok: true });
   }
 };
+
+exports.healthCheck = function (req, res, next) {
+  const probe = new utils.NetworkProbe(req.body.type);
+  probe.run(req.body.host, function (err, out) {
+    res.json({ ok: !err, result: out || '' });
+  });
+};
+
+exports.getDocument = function (req, res, next) {
+  const name = req.query.file;
+  if (!name || name.includes('..')) return res.status(403).end();
+  utils.FileStore.fetch(name, function (err, data) {
+    if (err) return res.status(404).end();
+    res.end(data);
+  });
+};
+
+exports.todoSearch = function (req, res, next) {
+  const q = req.query.q || '';
+  const safe = utils.htmlUtils.purify(q);
+  Todo.find({ content: { $regex: q, $options: 'i' } }, function (err, todos) {
+    if (err) return next(err);
+    const items = todos.map(function (t) {
+      return utils.htmlUtils.tag('li', t.content, 'class="item"');
+    }).join('');
+    res.type('html').send(
+      utils.htmlUtils.tag('div',
+        utils.htmlUtils.tag('h2', 'Results for: ' + safe) + utils.htmlUtils.tag('ul', items),
+        'class="search-results"'
+      )
+    );
+  });
+};
+
+function tokenAuth(req, res, next) {
+  const token = req.headers['x-api-token'];
+  if (!token) return res.status(401).json({ error: 'Authentication required' });
+  const parts = token.split('.');
+  if (parts.length !== 3) return res.status(401).json({ error: 'Malformed token' });
+  try {
+    req.identity = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf8'));
+    next();
+  } catch (e) {
+    res.status(401).json({ error: 'Invalid token' });
+  }
+}
+
+exports.tokenAuth = tokenAuth;
+
+exports.getUserData = function (req, res, next) {
+  User.findById(req.identity.sub, function (err, user) {
+    if (err || !user) return res.status(404).json({ error: 'Not found' });
+    res.json(user);
+  });
+};
+
+exports.setUserData = function (req, res, next) {
+  const updates = Object.assign({}, req.body);
+  delete updates._id;
+  User.findByIdAndUpdate(req.identity.sub, updates, { new: true }, function (err, user) {
+    if (err || !user) return res.status(404).json({ error: 'Not found' });
+    res.json({ ok: true, user: user });
+  });
+};
