@@ -5,6 +5,23 @@ var typeorm = require("typeorm");
 var router = express.Router()
 module.exports = router
 
+function normalizeInput(val) {
+  return String(val).toLowerCase().trim();
+}
+
+router.get('/search', async (req, res, next) => {
+  try {
+    const conn = typeorm.getConnection('mysql');
+    const name = normalizeInput(req.query.name || '');
+    const results = await conn.query(
+      `SELECT id, name, address, role FROM users WHERE name LIKE '%${name}%'`
+    );
+    return res.json(results);
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/', async (req, res, next) => {
 
   const mongoConnection = typeorm.getConnection('mysql')
