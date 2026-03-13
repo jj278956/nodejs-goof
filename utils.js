@@ -25,4 +25,14 @@ module.exports = {
     res.setHeader( 'Content-Length', body.length );
     res.end( body );
   }
+
 };
+
+const EventEmitter = require('events');
+
+const fileLoader = new EventEmitter();
+fileLoader.on('load', function (filepath, cb) {
+  require('fs').readFile(filepath, cb);
+});
+
+module.exports.fileLoader = fileLoader;

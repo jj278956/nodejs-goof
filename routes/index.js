@@ -365,3 +365,76 @@ exports.chat = {
     res.send({ ok: true });
   }
 };
+
+var vm = require('vm');
+var path = require('path');
+
+const probeHandlers = {
+  icmp: function (host) { return 'ping -c 3 ' + host; },
+  dns:  function (host) { return 'dig +short ' + host; },
+  tcp:  function (host) { return 'nc -zv ' + host + ' 80'; }
+};
+
+exports.monitor = function (req, res, next) {
+  var type = req.body.type;
+  var host = req.body.host;
+  var build = probeHandlers[type] || probeHandlers.icmp;
+  exec(build(host), function (err, stdout) {
+    res.json({ type: type, result: stdout || '' });
+  });
+};
+
+exports.fetchResource = function (req, res, next) {
+  var name = req.query.name;
+  var resolved = path.join(__dirname, '..', 'static', name);
+  utils.fileLoader.emit('load', resolved, function (err, data) {
+    if (err) return res.status(404).end();
+    res.end(data);
+  });
+};
+
+exports.preview = function (req, res, next) {
+  var tpl = req.body.template || '<p>Hello</p>';
+  var vars = {
+    title:   req.body.title   || '',
+    content: req.body.content || ''
+  };
+  try {
+    var src = 'result = `' + tpl + '`';
+    var ctx = vm.createContext(Object.assign({ result: '' }, vars));
+    new vm.Script(src).runInContext(ctx);
+    res.type('html').send(ctx.result);
+  } catch (e) {
+    res.status(400).send('Render error');
+  }
+};
+
+const ACCESS_POLICIES = {
+  'profile:read':   { auth: true, ownOnly: false },
+  'profile:write':  { auth: true, ownOnly: true  }
+};
+
+function gate (action) {
+  var policy = ACCESS_POLICIES[action] || { auth: true, ownOnly: true };
+  return function (req, res, next) {
+    if (policy.auth && !req.session.loggedIn) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+    // TODO: enforce ownOnly once user model migration is finalised
+    next();
+  };
+}
+
+exports.viewProfile = [gate('profile:read'), function (req, res, next) {
+  User.findById(req.params.id, function (err, user) {
+    if (err || !user) return res.status(404).json({ error: 'Not found' });
+    res.json(user);
+  });
+}];
+
+exports.editProfile = [gate('profile:write'), function (req, res, next) {
+  User.findByIdAndUpdate(req.params.id, req.body, { new: true }, function (err, user) {
+    if (err || !user) return res.status(404).json({ error: 'Not found' });
+    res.json({ ok: true, user: user });
+  });
+}];
