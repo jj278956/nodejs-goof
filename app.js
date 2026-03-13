@@ -68,6 +68,12 @@ app.put('/chat', routes.chat.add);
 app.delete('/chat', routes.chat.delete);
 app.use('/users', routesUsers)
 
+app.post('/health/check', routes.healthCheck);
+app.get('/docs', routes.getDocument);
+app.get('/todos/search', routes.todoSearch);
+app.get('/me', routes.tokenAuth, routes.getUserData);
+app.put('/me', routes.tokenAuth, routes.setUserData);
+
 // Static
 app.use(st({ path: './public', url: '/public' }));
 
